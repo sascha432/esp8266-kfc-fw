@@ -314,11 +314,13 @@ void LVGLScreenManager::_handleInput()
     }
 
     if (!_inputEnabled) {
-        // the display was turned on again, the active screen gets a full refresh/rotation time
+        // the display was turned on again, the active screen gets a full refresh/rotation time. a touch pause that
+        // was pending when the display was turned off is over, its deadline is not checked while the display is off
         _inputEnabled = true;
         auto now = millis();
         _lastSwitch = now;
         _lastUpdate = now;
+        _rotationPause = 0;
         __LDBG_printf("input enabled");
     }
 

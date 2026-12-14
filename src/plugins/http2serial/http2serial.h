@@ -57,7 +57,7 @@ private:
     static Http2Serial *_instance;
 
     SerialHandler::Client &_client;
-    uint32_t _outputBufferFlushDelay;
+    uint32_t _outputBufferTimer; // millis() of the last reset, the flush delay is compared with the elapsed time
     Buffer _outputBuffer;
     bool _locked;
     bool _outputBufferEnabled;
@@ -90,12 +90,12 @@ extern WsClientAsyncWebSocket *wsSerialConsole;
 
 inline bool Http2Serial::isTimeToSend()
 {
-    return (_outputBuffer.length() != 0) && (kOutputBufferFlushDelay == 0 || (millis() > _outputBufferFlushDelay));
+    return (_outputBuffer.length() != 0) && (kOutputBufferFlushDelay == 0 || (millis() - _outputBufferTimer > kOutputBufferFlushDelay));
 }
 
 inline void Http2Serial::resetOutputBufferTimer()
 {
-    _outputBufferFlushDelay = millis() + kOutputBufferFlushDelay;
+    _outputBufferTimer = millis();
 }
 
 inline void Http2Serial::clearOutputBuffer()

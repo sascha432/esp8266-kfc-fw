@@ -7,6 +7,41 @@ and what is gone under Removed. Releases up to 0.0.8 have no dates.
 
 ## Unreleased (0.0.9)
 
+### 2026-12-13
+
+Added
+
+* Test option for the `millis()`/`micros()` overflow: `-D KFC_TEST_MILLIS_OFFSET=<value>` starts
+  `millis()` at the value (e.g. 5 minutes before 2^31 or 2^32), `KFC_TEST_MICROS_OFFSET` the same
+  for `micros()`. The build adds the linker option `-Wl,--wrap=millis`/`micros`
+
+Fixed
+
+* MQTT: after 24.8 days of uptime the client stopped sending. Publishes, subscriptions and the
+  `online` message stayed in the queue while the connection was kept alive, Home Assistant showed
+  frozen values and after a reconnect the device as unavailable. The retry delay for a message the
+  library refused for lack of memory was also checked when no retry was pending
+* Timers that did not survive the `millis()` overflow after 49.7 days or a timestamp older than
+  24.8 days: the brightness fade of the clock and the motor timeout of the blinds controller
+  (`MillisTimer` compares the elapsed time now), the HLW8012 voltage/current switching and its
+  locked output mode, the HLW8012 "no pulse" timeout, the LD2450 targets update and the LD2410C
+  engineering mode read after the module restarted, the screen rotation of the touch display after
+  it was off for 24.8 days, the output of the WebSocket serial console and the release of the
+  configuration memory
+* Remote control: the auto sleep, max. awake and system menu timeouts compared absolute times, after
+  the `millis()` overflow (49.7 days on the charger) the remote did not go to sleep or slept at once.
+  `+RCDSLP=0` starts the max. awake time when the command is sent, it put a remote that had been
+  awake longer than the max. awake time to sleep at once
+* MPU6050: the serial debug output (`+MPU6050=<interval>`) printed nothing when it was enabled after
+  24.8 days of uptime, a rotation or tilt change that was pending for 24.8 days was blocked
+* Touch display: the screenshot lock of an aborted request blocked the next screenshot when it came
+  24.8 days later
+* MQTT: a broker address that was resolved more than 24.8 days after the client was set up delayed
+  the connection by up to 24.8 days
+* A plugin that was set up while `millis()` was 0 counted as not set up
+* NTP: the startup delay of the first request underflowed when the plugin was set up later than
+  the delay (10-15 s after the boot) and moved the request 49.7 days ahead
+
 ### 2026-11-18
 
 Added

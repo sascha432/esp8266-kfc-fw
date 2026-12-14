@@ -712,7 +712,8 @@ void KFCFWConfiguration::restoreFactorySettings()
 
 void KFCFWConfiguration::gc()
 {
-    if (_readAccess && millis() > _readAccess + _garbageCollectionCycleDelay) {
+    // the elapsed time works across the millis() overflow
+    if (_readAccess && millis() - _readAccess > static_cast<uint32_t>(_garbageCollectionCycleDelay)) {
         // _debug_println(F("KFCFWConfiguration::gc(): releasing memory"));
         release();
     }

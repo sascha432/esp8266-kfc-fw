@@ -361,8 +361,15 @@ namespace MQTT {
         auto now = millis();
         switch (_state) {
             case StateType::WAIT:
-                if (_resolved && timeReached(now, _deadline)) {
-                    _connect(now);
+                if (timeReached(now, _deadline)) {
+                    if (_resolved) {
+                        _connect(now);
+                    }
+                    else {
+                        // waiting for the server address: the deadline follows the current time. one that is older
+                        // than 24.8 days is in the future for the signed comparison
+                        _deadline = now;
+                    }
                 }
                 break;
             case StateType::CONNECTING:
@@ -597,7 +604,9 @@ namespace MQTT {
             }
             _retries = 0;
         }
-        if (!timeReached(now, _retryTime)) {
+        // _retryTime is only valid after the library refused the current packet. compared without a pending retry,
+        // the old value blocked the outbox after 2^31 ms (24.8 days) of uptime
+        if (_retries && !timeReached(now, _retryTime)) {
             return;
         }
         // the packet is handed to the library only if it fits into the TCP buffer. the library never holds more

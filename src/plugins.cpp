@@ -264,8 +264,10 @@ void Register::setup(SetupModeType mode, DependenciesPtr dependencies)
                 }
 
                 _delayedStartupTime = PLUGIN_DEEP_SLEEP_DELAYED_START_TIME;
-                _Scheduler.add(1000, true, [dependencies, this](Event::CallbackTimerPtr timer) {
-                    if (millis() > _delayedStartupTime) {
+                // the delay starts now, the elapsed time works across the millis() overflow
+                uint32_t start = millis();
+                _Scheduler.add(1000, true, [dependencies, this, start](Event::CallbackTimerPtr timer) {
+                    if (millis() - start > _delayedStartupTime) {
                         __LDBG_printf("DELAYED_AUTO_WAKE_UP");
                         timer->disarm();
                         setup(SetupModeType::DELAYED_AUTO_WAKE_UP, dependencies);

@@ -92,7 +92,7 @@ void Http2Serial::writeOutputBuffer(Stream &client)
         }
     }
 
-    if (kOutputBufferFlushDelay == 0 || ((_outputBuffer.length() >= kOutputBufferMinSize) && (millis() > _outputBufferFlushDelay))) {
+    if (kOutputBufferFlushDelay == 0 || ((_outputBuffer.length() >= kOutputBufferMinSize) && (millis() - _outputBufferTimer > kOutputBufferFlushDelay))) {
         broadcastOutputBuffer();
     }
 }

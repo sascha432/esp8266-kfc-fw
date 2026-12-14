@@ -199,7 +199,9 @@ namespace RemoteControl {
                 _isCharging = newState;
                 RemoteControlPlugin::getInstance()._chargingStateChanged(_isCharging);
                 if (!_isCharging) {
-                    if (millis() > __autoSleepTimeout) { // stay awake for 5-35 seconds after disconnecting the charger
+                    // stay awake for 5-35 seconds after disconnecting the charger, unless the auto sleep timeout is
+                    // still running or auto sleep is disabled
+                    if (isAutoSleepEnabled() && _autoSleepTimer.getTimeLeft() == 0) {
                         _resetAutoSleep();
                         if (MQTT::Client::safeIsConnected()) {
                             // give the battery voltage some time to settle and update MQTT status
@@ -210,11 +212,11 @@ namespace RemoteControl {
                                 }
                             }
                             // goto sleep after publishing the battery state with a 30 second delay
-                            _setAutoSleepTimeout(millis() + 35000, ~0U);
+                            _setAutoSleepTimeout(35000, ~0U);
                         }
                         else {
                             // goto sleep if MQTT does not come up within 5 seconds
-                            _setAutoSleepTimeout(millis() + 5000, ~0U);
+                            _setAutoSleepTimeout(5000, ~0U);
                         }
                     }
                 }

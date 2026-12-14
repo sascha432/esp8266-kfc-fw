@@ -26,8 +26,8 @@ bool NTPPlugin::atModeHandler(AtModeArgs &args)
         if (args.size() && !args.isQueryMode()) {
             _execConfigTime();
             args.print(F("Waiting up to 5 seconds for a valid time..."));
-            auto end = millis() + 5000;
-            while(millis() < end && !isTimeValid()) {
+            uint32_t start = millis();
+            while(millis() - start < 5000 && !isTimeValid()) {
                 delay(50);
             }
         }

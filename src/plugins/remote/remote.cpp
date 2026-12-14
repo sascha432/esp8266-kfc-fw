@@ -110,6 +110,8 @@ void RemoteControlPlugin::setup(SetupModeType mode, const PluginComponents::Depe
     }
     DeepSleep::deepSleepPinState.merge();
      _readConfig();
+    // auto sleep is enabled by default, _resetAutoSleep() starts the timeout
+    _autoSleepTimer.set(0);
 
     #if PIN_MONITOR_BUTTON_GROUPS
         SingleClickGroupPtr group1;
@@ -237,7 +239,7 @@ void RemoteControlPlugin::setup(SetupModeType mode, const PluginComponents::Depe
     else if (DeepSleep::deepSleepParams.getWakeupMode() == DeepSleep::WakeupMode::AUTO) {
         __LDBG_print("auto wakeup, sending battery state");
         // allow up to 30 seconds to connect to WiFi and send MQTT status
-        _setAutoSleepTimeout(millis() + 30000, ~0U);
+        _setAutoSleepTimeout(30000, ~0U);
         _sendBatteryStateAndGotoSleep = true;
     }
 
@@ -439,7 +441,7 @@ bool RemoteControlPlugin::atModeHandler(AtModeArgs &args)
             args.printf_P(PSTR("Auto sleep disabled"));
         } else {
             static constexpr uint32_t kMaxAwakeExtraTime = 300; // seconds
-            _setAutoSleepTimeout(millis() + (time * 1000U), kMaxAwakeExtraTime);
+            _setAutoSleepTimeout(time * 1000U, kMaxAwakeExtraTime);
             args.printf_P(PSTR("Auto sleep timeout in %u seconds, deep sleep timeout in %.1f minutes"), time, (time + kMaxAwakeExtraTime) / 60.0);
         }
         return true;
@@ -478,17 +480,15 @@ void RemoteControlPlugin::wifiCallback(WiFiCallbacks::EventType event, void *pay
 void RemoteControlPlugin::_loop()
 {
     if (!isCharging()) {
-        auto _millis = millis();
-
-        if (_maxAwakeTimeout && _millis >= _maxAwakeTimeout) {
-            __LDBG_printf("forcing deep sleep @ max awake timeout=%u", _maxAwakeTimeout);
+        if (_maxAwakeTimer.reached()) {
+            __LDBG_printf("forcing deep sleep @ max awake timeout=%u", _maxAwakeTimer.getDelay());
             _enterDeepSleep();
         }
 
         if (isAutoSleepEnabled()) {
-            if (_millis >= __autoSleepTimeout) {
+            if (_autoSleepTimer.getTimeLeft() == 0) {
                 if (
-                    (_minAwakeTimeout && (millis() < _minAwakeTimeout)) || _hasEvents() || _isSystemComboActive() ||
+                    _hasEvents() || _isSystemComboActive() ||
                     #if MQTT_AUTO_DISCOVERY
                         MQTT::Client::safeIsAutoDiscoveryRunning() ||
                     #endif
@@ -497,10 +497,11 @@ void RemoteControlPlugin::_loop()
                     #endif
                     WebUISocket::hasAuthenticatedClients()) {
                     // check again in 500ms
-                    __autoSleepTimeout = _millis + 500;
+                    _autoSleepTimer.set(500);
 
-                    // start blinking after the timeout or 10 seconds
-                    if (!_signalWarning && (_millis > std::max((_config.auto_sleep_time * 1000U), 10000U))) {
+                    // start blinking after the timeout or 10 seconds after the setup (getSetupTime() is millis() when
+                    // the setup started)
+                    if (!_signalWarning && (millis() - getSetupTime() > std::max<uint32_t>((_config.auto_sleep_time * 1000U), 10000U))) {
                         // BUILTIN_LED_SETP(200, BlinkLEDTimer::Bitset(0b000000000000000001010101U, 24U));
                         BlinkLEDTimer::setPattern(__LED_BUILTIN, 100, BlinkLEDTimer::Bitset(0b000000000000000001010101U, 24U));
                         _signalWarning = true;
@@ -525,7 +526,7 @@ void RemoteControlPlugin::_enterDeepSleep()
         PinMonitor::GPIOInterruptsDisable();
     #endif
 
-    _maxAwakeTimeout = 0; // avoid calling it repeatedly
+    _maxAwakeTimer.disable(); // avoid calling it repeatedly
     _disableAutoSleepTimeout();
 
     #if SYSLOG_SUPPORT

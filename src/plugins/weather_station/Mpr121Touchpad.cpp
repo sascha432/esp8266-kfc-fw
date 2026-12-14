@@ -449,8 +449,8 @@ void Mpr121Touchpad::Event::read(ReadBuffer::iterator &iterator)
 // +plgi=weather
         if (x > 0 && y >0) {
             _coords[x + kMaxX * y]++;
-            static unsigned long xtime = 0;
-            if(millis() > xtime) {
+            static uint32_t xtime = 0;
+            if (millis() - xtime >= 2000) {
                 Serial.println("--------------------------------");
                 for(int j = 0; j < kMaxY + 3;j++) {
                     Serial.printf("% 2d: ", j);
@@ -467,7 +467,7 @@ void Mpr121Touchpad::Event::read(ReadBuffer::iterator &iterator)
                 //     str.printf("%s = %u\n", m.first.c_str(), m.second);
                 // }
 
-                xtime = millis() + 2000;
+                xtime = millis();
             }
         }
 #endif

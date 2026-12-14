@@ -395,7 +395,7 @@ void Sensor_MPU6050::_update()
     if (!_detected) {
         if (_debugEnabled && !_debugInitialized) {
             _debugInitialized = true;
-            _debugNextOutput = 0;
+            _debugNextOutput = millis();
             _serialDebugHeader();
             Serial.printf_P(PSTR("+MPU6050: NOT detected, no answer at I2C address 0x%02x (WHO_AM_I must be 0x68)\n"), static_cast<unsigned>(_address));
         }
@@ -502,7 +502,8 @@ void Sensor_MPU6050::_update()
                     _pendingTilted = tilted;
                     _tiltPendingSince = millis();
                 }
-                else if (static_cast<int32_t>(millis() - _tiltPendingSince) >= static_cast<int32_t>(_cfg.debounce_time)) {
+                // unsigned elapsed time: a signed difference blocked a change that was pending for 24.8 days
+                else if (millis() - _tiltPendingSince >= _cfg.debounce_time) {
                     _tilted = tilted;
                     tiltChanged = true;
                 }
@@ -518,7 +519,7 @@ void Sensor_MPU6050::_update()
                         _pendingRotation = target;
                         _pendingSince = millis();
                     }
-                    else if (static_cast<int32_t>(millis() - _pendingSince) >= static_cast<int32_t>(_cfg.debounce_time)) {
+                    else if (millis() - _pendingSince >= _cfg.debounce_time) {
                         _rotation = target;
                         rotationChanged = true;
                     }
@@ -574,7 +575,8 @@ void Sensor_MPU6050::_serialDebug(bool rotationChanged, bool tiltChanged)
     }
     if (!_debugInitialized) {
         _debugInitialized = true;
-        _debugNextOutput = 0;
+        // the first line is due now. a deadline of 0 was 24.8 days in the future after 24.8 days of uptime
+        _debugNextOutput = millis();
         _serialDebugHeader();
     }
 

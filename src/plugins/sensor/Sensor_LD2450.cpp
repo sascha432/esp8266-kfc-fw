@@ -379,7 +379,7 @@ void Sensor_LD2450::_loopStream()
         _configPending = false;
         _sendConfig();
     }
-    if (_live.pending && static_cast<int32_t>(millis() - _live.lastSend) >= static_cast<int32_t>(kStreamInterval)) {
+    if (_live.pending && millis() - _live.lastSend >= kStreamInterval) {
         _live.pending = false;
         _live.lastSend = millis();
         _broadcastTargets();
@@ -667,14 +667,16 @@ void Sensor_LD2450::_updatePresence(uint8_t count)
 
 void Sensor_LD2450::_checkPresence()
 {
-    if (_presence == 1 && static_cast<int32_t>(millis() - _lastTarget) >= static_cast<int32_t>(_presenceTimeout)) {
+    // the times since the last target and publish are unsigned differences: a signed one turned negative when the
+    // timestamp was older than 24.8 days and blocked the timer for another 24.8 days
+    if (_presence == 1 && millis() - _lastTarget >= _presenceTimeout) {
         // no target within the timeout, also when the module stopped reporting or a command holds the serial port
         _presence = 0;
         _targets = 0;
         _publishPresence();
         return;
     }
-    if (_presence != 0xff && _targets != _publishedTargets && static_cast<int32_t>(millis() - _lastTargetsPublish) >= static_cast<int32_t>(kTargetsPublishInterval)) {
+    if (_presence != 0xff && _targets != _publishedTargets && millis() - _lastTargetsPublish >= kTargetsPublishInterval) {
         _publishPresence();
     }
 }

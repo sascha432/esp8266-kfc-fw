@@ -8,6 +8,7 @@
 #include "remote_event_queue.h"
 #include <kfc_fw_config.h>
 #include <stl_ext/array.h>
+#include <MillisTimer.h>
 
 class RemoteControlPlugin;
 
@@ -127,12 +128,11 @@ namespace RemoteControl {
 
         Base() :
             _config(),
-            __autoSleepTimeout(0),
-            _maxAwakeTimeout(0),
-            _minAwakeTimeout(0),
+            _autoSleepTimer(),
+            _maxAwakeTimer(),
             // _buttonsLocked(~0),
             _systemButtonComboTime(0),
-            _systemButtonComboTimeout(0),
+            _systemComboTimer(),
             _systemButtonComboState(ComboButtonStateType::NONE),
             _longPress(0),
             _comboButton(-1),
@@ -194,51 +194,61 @@ namespace RemoteControl {
             }
         }
 
-        // reset auto sleep if auto sleep is not disabled
-        // forcetime == 0 resets the timeout if not disabled
-        // forceTime == 1 resets it if disabled
-        // forceTime > 1 sets the timeout to "forceTime" even if disabled
-        // maxAwakeExtraTimeSeconds == 0 does not change the timeout
-        // maxAwakeExtratimeSecond > 0, _maxAwakeTimeout gets updated to n seconds after auto sleep timeout
+        // reset auto sleep if auto sleep is not disabled. the timers store their start time and compare the elapsed
+        // time, which works across the millis() overflow (an absolute end time did not)
+        // forceDelay == 0 resets the timeout if not disabled
+        // forceDelay == 1 resets it if disabled
+        // forceDelay > 1 sets the timeout to "forceDelay" milliseconds even if disabled
+        // maxAwakeExtraTimeSeconds == 0 does not change the max. awake timeout
+        // maxAwakeExtraTimeSeconds > 0, the max. awake timeout ends n seconds after the auto sleep timeout
         // maxAwakeExtraTimeSeconds == ~0U, the default configuration will be used
-        // maxAwakeExtraTimeSeconds is only set *if* the new value exceeds the previous _maxAwakeTimeout
-        void _setAutoSleepTimeout(uint32_t forceTime = 0, uint32_t maxAwakeExtraTimeSeconds = 0)
+        // the max. awake timeout is only changed if the new one ends later
+        void _setAutoSleepTimeout(uint32_t forceDelay = 0, uint32_t maxAwakeExtraTimeSeconds = 0)
         {
-            if (isAutoSleepEnabled() || forceTime) {
-                if (forceTime) {
-                    __DBG_printf("__autoSleepTimeout=%u _config.auto_sleep_time=%u forceTime=%d", __autoSleepTimeout, _config.auto_sleep_time, forceTime);
+            if (isAutoSleepEnabled() || forceDelay) {
+                if (forceDelay) {
+                    __DBG_printf("auto_sleep_left=%u _config.auto_sleep_time=%u forceDelay=%u", _autoSleepTimer.getTimeLeft(), _config.auto_sleep_time, forceDelay);
                 }
-                if (forceTime <= 1) {
-                    forceTime = millis() + (_config.auto_sleep_time * 1000U);
+                if (forceDelay <= 1) {
+                    forceDelay = _config.auto_sleep_time * 1000U;
                 }
-                __autoSleepTimeout = forceTime;
+                _autoSleepTimer.set(forceDelay);
                 if (maxAwakeExtraTimeSeconds == ~0U) {
                     maxAwakeExtraTimeSeconds = _config.max_awake_time * 60U;
                 }
                 if (maxAwakeExtraTimeSeconds) {
-                    _maxAwakeTimeout = std::max<uint32_t>(_maxAwakeTimeout, __autoSleepTimeout + (maxAwakeExtraTimeSeconds * 1000U));
+                    uint32_t maxAwake = _autoSleepTimer.getDelay() + (maxAwakeExtraTimeSeconds * 1000U);
+                    if (!_maxAwakeTimer.isActive() || maxAwake > _maxAwakeTimer.getTimeLeft()) {
+                        _maxAwakeTimer.set(maxAwake);
+                    }
                 }
             }
         }
 
         inline __attribute__((__always_inline__))
         bool isAutoSleepEnabled() const {
-            return __autoSleepTimeout != kAutoSleepDisabled;
+            return _autoSleepTimer.isActive();
         }
 
         inline __attribute__((__always_inline__))
         bool isAutoSleepDisabled() const {
-            return __autoSleepTimeout == kAutoSleepDisabled;
+            return !_autoSleepTimer.isActive();
         }
 
         // disable auto sleep
         inline __attribute__((__always_inline__))
         void _disableAutoSleepTimeout() {
-            __autoSleepTimeout = kAutoSleepDisabled;
+            _autoSleepTimer.disable();
         }
 
+        // deep sleep is forced max_awake_time minutes from now (setup: after the boot)
         void _updateMaxAwakeTimeout() {
-            _maxAwakeTimeout = _config.max_awake_time * (60U * 1000U);
+            uint32_t maxAwake = _config.max_awake_time * (60U * 1000U);
+            if (!maxAwake) {
+                _maxAwakeTimer.disable();
+                return;
+            }
+            _maxAwakeTimer.set(maxAwake);
         }
 
         bool _isAutoSleepBlocked() const {
@@ -260,13 +270,14 @@ namespace RemoteControl {
         };
 
         static constexpr uint32_t kSystemComboRebootTimeout = 3500;
+        static constexpr uint32_t kSystemComboIgnoreTime = 750;    // events after releasing the buttons are ignored
         static constexpr uint32_t kSystemComboMenuTimeout = 30000;
         static constexpr uint32_t kSystemComboConfirmTimeout = 850;
 
         void systemButtonComboEvent(bool state, EventType type = EventType::DOWN, uint8_t button = 0, uint16_t repeatCount = 0, uint32_t eventTime = 0);
 
         inline bool _isSystemComboActive() const {
-            return _systemButtonComboTimeout != 0;
+            return _systemComboTimer.isActive();
         }
 
     private:
@@ -283,13 +294,12 @@ namespace RemoteControl {
         Queue::Lock _lock;
         Event::Timer _queueTimer;
         ConfigType _config;
-        uint32_t __autoSleepTimeout;
-        uint32_t _maxAwakeTimeout;
+        MillisTimer _autoSleepTimer;            // not active: auto sleep is disabled
+        MillisTimer _maxAwakeTimer;             // not active: no forced deep sleep
 public://TODO
-        uint32_t _minAwakeTimeout;
         // uint32_t _buttonsLocked;
-        uint32_t _systemButtonComboTime;
-        uint32_t _systemButtonComboTimeout;
+        uint32_t _systemButtonComboTime;        // millis() when the buttons were released, see kSystemComboIgnoreTime
+        MillisTimer _systemComboTimer;          // active while the system button combination or its menu is
         ComboButtonStateType _systemButtonComboState;
         uint8_t _longPress;
         int8_t _comboButton;

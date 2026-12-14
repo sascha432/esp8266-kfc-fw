@@ -108,8 +108,11 @@ uint32_t sntp_startup_delay_MS_rfc_not_less_than_60000()
 {
     _startUpDelay = (rand() % (SNTP_STARTUP_DELAY_MAX_TIME - SNTP_STARTUP_DELAY_MIN_TIME)) + SNTP_STARTUP_DELAY_MIN_TIME;
     if (plugin._callbackState == NTPPlugin::CallbackState::STARTUP) {
-        if (_startUpDelay - (int32_t)millis() > 1000) {
-            _startUpDelay -= millis();
+        // the delay counts from the boot, at least 1 second is left. an unsigned difference underflowed when the
+        // plugin was set up later than the delay and the first request was scheduled 49.7 days later
+        uint32_t ms = millis();
+        if (_startUpDelay > ms && _startUpDelay - ms > 1000) {
+            _startUpDelay -= ms;
         }
         else {
             _startUpDelay = 1000;

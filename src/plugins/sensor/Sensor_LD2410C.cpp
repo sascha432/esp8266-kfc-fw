@@ -512,7 +512,9 @@ void Sensor_LD2410C::_loopStream()
         }
         Gates gates;
         bool hasGates = _decodeGates(frame, gates);
-        if (!hasGates && static_cast<int32_t>(millis() - _engineeringRead) >= static_cast<int32_t>(kEngineeringReadInterval)) {
+        // the time since the last read is an unsigned difference: a signed one turned negative 24.8 days after a read
+        // and the module that restarted without the gates was not switched to engineering mode again
+        if (!hasGates && millis() - _engineeringRead >= kEngineeringReadInterval) {
             // ends the stream, it restarts after the read
             _readEngineeringMode();
             return;
@@ -542,7 +544,7 @@ void Sensor_LD2410C::_loopStream()
         _configPending = false;
         _sendConfig();
     }
-    if (_live.pending && static_cast<int32_t>(millis() - _live.lastSend) >= static_cast<int32_t>(kStreamInterval)) {
+    if (_live.pending && millis() - _live.lastSend >= kStreamInterval) {
         _live.pending = false;
         _live.lastSend = millis();
         _broadcastGates();

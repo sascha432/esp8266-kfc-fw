@@ -162,6 +162,7 @@ private:
     SensorInput *_inputCF1;
     SensorInput _inputCFI;
     SensorInput _inputCFU;
+    bool _outputModeLocked;     // _setOutputMode() selected voltage or current, the output mode does not toggle
 
     char _getOutputMode(SensorInput *input) const;
 };

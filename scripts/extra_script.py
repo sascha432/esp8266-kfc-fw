@@ -62,6 +62,19 @@ newflags = flags.split()
 
 env.Replace(LINKFLAGS=newflags)
 
+# millis()/micros() overflow test (src/test_millis_offset.cpp): the define adds the linker option that redirects the
+# calls to the functions with the offset. a -Wl,--wrap in build_flags could be forgotten: --gc-sections removes the
+# unused functions and the build links without an offset
+for define in defines:
+    if isinstance(define, tuple):
+        (key, val) = define
+    else:
+        (key, val) = (define, 1)
+    wrap = {'KFC_TEST_MILLIS_OFFSET': 'millis', 'KFC_TEST_MICROS_OFFSET': 'micros'}.get(key)
+    if wrap and str(val) not in ('0', ''):
+        env.Append(LINKFLAGS=['-Wl,--wrap=' + wrap])
+        click.secho('%s=%s: %s() starts at the offset (-Wl,--wrap=%s)' % (key, val, wrap, wrap), fg='yellow')
+
 # import subprocess
 # result = subprocess.run(['git', 'describe'], stdout=subprocess.PIPE)
 # git_version = result.stdout.decode().strip(' \t\r\n')

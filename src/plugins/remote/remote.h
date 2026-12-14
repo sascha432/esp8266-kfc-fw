@@ -130,7 +130,7 @@ private:
 
 inline void RemoteControlPlugin::_prepareForUpdate()
 {
-    _setAutoSleepTimeout(millis() + (300U * 1000U), _config.max_awake_time * 60U);
+    _setAutoSleepTimeout(300U * 1000U, _config.max_awake_time * 60U);
 }
 
 inline bool RemoteControlPlugin::_hasEvents() const

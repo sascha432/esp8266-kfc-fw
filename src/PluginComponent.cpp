@@ -202,7 +202,8 @@ uint32_t PluginComponent::getSetupTime() const
 
 void PluginComponent::setSetupTime()
 {
-    _setupTime = millis();
+    // 0 means "not set up", millis() is 0 once every 49.7 days
+    _setupTime = millis_not_zero();
 }
 
 void PluginComponent::clearSetupTime()

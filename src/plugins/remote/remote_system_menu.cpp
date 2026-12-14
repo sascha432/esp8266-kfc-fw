@@ -39,13 +39,14 @@ namespace RemoteControl {
     {
         if (state) {
             Logger_notice(F("Entering system maintenance menu"));
-            _systemButtonComboTime = millis();
-            _systemButtonComboTimeout = _systemButtonComboTime + kSystemComboRebootTimeout;
+            // no events are accepted until the buttons have been released (state PRESSED)
+            _systemButtonComboTime = millis() - kSystemComboIgnoreTime;
+            _systemComboTimer.set(kSystemComboRebootTimeout);
             __LDBG_printf("PRESSED");
             _systemComboNextState(ComboButtonStateType::PRESSED);
         }
         else {
-            bool acceptEvent = (_systemButtonComboState != ComboButtonStateType::PRESSED) && (millis() > _systemButtonComboTime);
+            bool acceptEvent = (_systemButtonComboState != ComboButtonStateType::PRESSED) && (millis() - _systemButtonComboTime >= kSystemComboIgnoreTime);
             #if DEBUG_IOT_REMOTE_CONTROL
                 if (acceptEvent) {
                     __LDBG_printf("event_type=%s (%ux) button#=%u pressed=%s time=%u",
@@ -107,7 +108,7 @@ namespace RemoteControl {
             if ((_pressed & kButtonSystemComboBitMask) == 0 && _systemButtonComboState == ComboButtonStateType::PRESSED) { // wait until the last button has been released
                 __LDBG_printf("released");
                 _systemComboNextState(ComboButtonStateType::RELEASED);
-                _systemButtonComboTime = millis() + 750; // ignore all events for one second
+                _systemButtonComboTime = millis(); // ignore all events for kSystemComboIgnoreTime
             }
         }
     }
@@ -137,7 +138,8 @@ namespace RemoteControl {
     void Base::_updateSystemComboButton()
     {
         if (_isSystemComboActive()) {
-            if (millis() >= _systemButtonComboTimeout) {
+            // reached() deactivates the timer and the menu
+            if (_systemComboTimer.reached()) {
                 // buttons still down, restart
                 if (_systemButtonComboState == ComboButtonStateType::PRESSED) {
                     Logger_notice(F(SYSTEM_MAINTENANCE_MENU "Rebooting device"));
@@ -145,7 +147,6 @@ namespace RemoteControl {
                     delay(750);
                     config.restartDevice();
                 }
-                _systemButtonComboTimeout = 0;
                 _systemButtonComboState = ComboButtonStateType::NONE;
                 Logger_notice(F(SYSTEM_MAINTENANCE_MENU "Menu timeout"));
                 BUILTIN_LED_SET(BlinkLEDTimer::BlinkType::OFF);
@@ -157,33 +158,33 @@ namespace RemoteControl {
                 case ComboButtonStateType::RESET_MENU_TIMEOUT:
                     // update menu timeout
                     BUILTIN_LED_SET(BlinkLEDTimer::BlinkType::MEDIUM);
-                    _systemButtonComboTimeout = millis() + kSystemComboMenuTimeout;
+                    _systemComboTimer.set(kSystemComboMenuTimeout);
                     _systemButtonComboState = ComboButtonStateType::TIMEOUT;
                     break;
                 case ComboButtonStateType::CONFIRM_EXIT:
                     Logger_notice(F(SYSTEM_MAINTENANCE_MENU "Exiting menu"));
                     _updateSystemComboButtonLED();
-                    _systemButtonComboTimeout = millis() + kSystemComboConfirmTimeout;
+                    _systemComboTimer.set(kSystemComboConfirmTimeout);
                     _systemButtonComboState = ComboButtonStateType::EXIT_MENU_TIMEOUT;
                     break;
                 case ComboButtonStateType::CONFIRM_AUTO_SLEEP_OFF:
                     Logger_notice(F(SYSTEM_MAINTENANCE_MENU "Auto sleep disabled"));
                     _updateSystemComboButtonLED();
-                    _systemButtonComboTimeout = millis() + kSystemComboConfirmTimeout;
+                    _systemComboTimer.set(kSystemComboConfirmTimeout);
                     _systemButtonComboState = ComboButtonStateType::EXIT_MENU_TIMEOUT;
                     _disableAutoSleepTimeout();
                     break;
                 case ComboButtonStateType::CONFIRM_AUTO_SLEEP_ON:
                     Logger_notice(F(SYSTEM_MAINTENANCE_MENU "Auto sleep enabled"));
                     _updateSystemComboButtonLED();
-                    _systemButtonComboTimeout = millis() + kSystemComboConfirmTimeout;
+                    _systemComboTimer.set(kSystemComboConfirmTimeout);
                     _systemButtonComboState = ComboButtonStateType::EXIT_MENU_TIMEOUT;
                     _setAutoSleepTimeout(true);
                     break;
                 case ComboButtonStateType::CONFIRM_DEEP_SLEEP:
                     Logger_notice(F(SYSTEM_MAINTENANCE_MENU "Entering deep sleep"));
                     _updateSystemComboButtonLED();
-                    _systemButtonComboTimeout = millis() + kSystemComboConfirmTimeout;
+                    _systemComboTimer.set(kSystemComboConfirmTimeout);
                     _systemButtonComboState = ComboButtonStateType::EXIT_MENU_TIMEOUT;
                     _Scheduler.add(Event::milliseconds(750), false, [](Event::CallbackTimerPtr) {
                         RemoteControlPlugin::getInstance().enterDeepSleep();

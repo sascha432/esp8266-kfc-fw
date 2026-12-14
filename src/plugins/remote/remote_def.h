@@ -61,8 +61,6 @@ using namespace PinMonitor;
 
 namespace RemoteControl {
 
-    static const uint32_t kAutoSleepDisabled = ~0; // disable auto sleep
-
     enum class EventType : uint8_t {
         NONE = 0,
         REPEAT,

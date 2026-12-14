@@ -68,6 +68,13 @@ Details for `platformio.ini`, `conf/**` and `scripts/**`. The general build, fla
   was wrong right after boot).
 - The 16 KB cache makes code in flash slower (`weather_station.ini`: the SECHEAP preset lagged). Check the free
   IRAM in `firmware.elf` (`_text_end`, `0x40108000` = 32 KB) before switching an env.
+- **Code inlined into an `IRAM_ATTR` function is IRAM.** A header change that makes a helper smaller can make GCC
+  inline it into one: a smaller `MillisTimer` pulled the loop options constructors into `ClockPlugin::_loop()`
+  (+136 byte), and `clockv2` no longer linked (`.text1 will not fit in region iram1_0_seg`). Callees of IRAM
+  functions that do not have to be in IRAM are `noinline`. For a member, write `inline __attribute__((noinline))`
+  on the in-class declaration: GCC ignores the attribute on the out-of-class definition, and warns when an
+  `inline` definition follows a `noinline` declaration. After changing an inline helper or a header that IRAM code
+  uses, link the ESP8266 clock envs - `clockv2` has about 130 byte of IRAM left.
 
 ## Compiling a single TU, IDE
 

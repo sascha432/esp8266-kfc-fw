@@ -28,6 +28,13 @@ static volatile uint32_t energyCounter = 0;
 static Sensor_HLW8012::InterruptBuffer _interruptBufferCF;
 static Sensor_HLW8012::InterruptBuffer _interruptBufferCF1;
 
+// the deadline (millis() + delay) has passed. the signed difference works across the millis() overflow, an absolute
+// comparison missed a deadline close to the overflow or saw it passed at once when the sum overflowed
+static inline bool _timeReached(uint32_t deadline)
+{
+    return static_cast<int32_t>(millis() - deadline) > 0;
+}
+
 extern "C" void IRAM_ATTR Sensor_HLW8012_callbackCF()
 {
     _interruptBufferCF.push_back(micros());
@@ -50,7 +57,8 @@ Sensor_HLW8012::Sensor_HLW8012(const String &name, uint8_t pinSel, uint8_t pinCF
     _pinCF1(pinCF1),
     _inputCF(_power),
     _inputCFI(_current),
-    _inputCFU(_voltage)
+    _inputCFU(_voltage),
+    _outputModeLocked(false)
 {
     REGISTER_SENSOR_CLIENT(this);
 
@@ -111,7 +119,7 @@ void Sensor_HLW8012::_loop()
 
         _inputCF.toggleTimer = millis() + (60 * 1000); // set timeout for next pulse
     }
-    else if (_inputCF.toggleTimer && millis() > _inputCF.toggleTimer) {
+    else if (_inputCF.toggleTimer && _timeReached(_inputCF.toggleTimer)) {
         // no pulse = something went wrong
         _inputCF.clear();
         _inputCF.setTarget(NAN);
@@ -125,7 +133,7 @@ void Sensor_HLW8012::_loop()
 
     // voltage and current
     if (_inputCF1->delayStart) {
-        if (millis() > _inputCF1->delayStart) {
+        if (_timeReached(_inputCF1->delayStart)) {
             _inputCF1->delayStart = 0;
             _inputCF1->counter = 1;
             InterruptLock lock;
@@ -145,7 +153,7 @@ void Sensor_HLW8012::_loop()
         }
     }
     // toggle between voltage/current
-    if (millis() > _inputCF1->toggleTimer) {
+    if (!_outputModeLocked && _timeReached(_inputCF1->toggleTimer)) {
         __LDBG_printf("toggleTimer=%c counter=%u", _getOutputMode(_inputCF1), _inputCF1->counter);
         if (_inputCF1->counter == 0) {
             _inputCF1->setTarget(NAN);
@@ -279,9 +287,8 @@ void Sensor_HLW8012::_setOutputMode(OutputTypeEnum_t outputMode, int delay)
         _inputCF1 = &_inputCFU;
     }
     _toggleOutputMode(delay);
-    if (outputMode != CYCLE) { // lock selected mode
-        _inputCF1->toggleTimer = millis() + 0x7fffffff;
-    }
+    // lock the selected mode. a deadline 0x7fffffff ahead turned into the past after 24.8 days of uptime
+    _outputModeLocked = (outputMode != CYCLE);
 }
 
 void Sensor_HLW8012::_toggleOutputMode(int delay)

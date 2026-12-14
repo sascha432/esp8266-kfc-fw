@@ -37,7 +37,9 @@ namespace Clock {
     class LoopOptionsBase
     {
     public:
-        LoopOptionsBase(ClockPlugin &plugin);
+        // noinline: the loop options are created in the IRAM function ClockPlugin::_loop(), inlined the
+        // constructors cost IRAM (a smaller MillisTimer made GCC inline them and the ESP8266 clock did not link)
+        inline __attribute__((noinline)) LoopOptionsBase(ClockPlugin &plugin);
 
         uint32_t getTimeSinceLastUpdate() const;
         uint32_t getMillis() const;
@@ -112,7 +114,8 @@ namespace Clock {
         } tm24;
 
     public:
-        ClockLoopOptions(ClockPlugin &plugin);
+        // noinline: see LoopOptionsBase
+        inline __attribute__((noinline)) ClockLoopOptions(ClockPlugin &plugin);
 
         time_t getNow() const;
         struct tm24 &getLocalTime(time_t *nowPtr = nullptr);
@@ -1346,7 +1349,8 @@ inline const __FlashStringHelper *getNeopixelShowMethodStr()
 extern "C" void ClockPluginClearPixels();
 extern "C" void ClockPluginShutdownPixels();
 
-inline Clock::LoopOptionsBase::LoopOptionsBase(ClockPlugin &plugin) :
+// declared inline and noinline in the class
+Clock::LoopOptionsBase::LoopOptionsBase(ClockPlugin &plugin) :
     // _updateRate(plugin._updateRate),
     _forceUpdate(plugin._forceUpdate),
     _brightness(plugin._getBrightness()),
@@ -1362,7 +1366,8 @@ inline Clock::LoopOptionsBase::LoopOptionsBase(ClockPlugin &plugin) :
 
 #if IOT_LED_MATRIX == 0
 
-    inline Clock::ClockLoopOptions::ClockLoopOptions(ClockPlugin &plugin) :
+    // declared inline and noinline in the class
+    Clock::ClockLoopOptions::ClockLoopOptions(ClockPlugin &plugin) :
         LoopOptionsBase(plugin),
         _time(plugin._time),
         _now(time(nullptr)),

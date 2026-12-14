@@ -117,7 +117,14 @@ Recurring bug classes - check these before blaming a change:
 - **ESP8266 has no C++ exceptions**: a failed `new` aborts the device (`Unhandled C++ exception: OOM`) and the SDK
   crashes in the WiFi code when a beacon cannot be allocated. Check `ESP.getFreeHeap()`/`getMaxFreeBlockSize()`
   before large allocations and answer 503 instead (see the web server guards).
-- **Unsigned `millis()` arithmetic**: use a signed (clamped) difference - a timestamp written later in
-  the same tick underflows and expires a timeout instantly.
+- **`millis()` wraps after 49.7 days** (`micros()` after 71.6 minutes), a signed difference flips after 24.8 days.
+  Never compare absolute times (`millis() > deadline`, `millis() + x` sums). Time since a timestamp:
+  `millis() - stamp >= interval` (unsigned, `get_time_since()`), with `millis()` read after the timestamp was
+  written - a `now` read earlier in the same tick underflows and expires the timeout at once. A deadline
+  (`int32_t(millis() - deadline) >= 0`) only while it is armed and checked until it is reached: a flag or the
+  state says so, never a zero/stale default. A stale timestamp blocks a signed check for another 24.8 days - the
+  MQTT client stopped sending this way after 24.8 days of uptime. Stay in 32 bit: "since the boot" is the time
+  since a timestamp taken in `setup()`, not `millis64()`. `MillisTimer` (KFCLibrary) is the timeout helper. A timer
+  change is tested with the overflow test build (`device-testing`), the same applies to the owner's libraries.
 - Deeper dated findings (crash analyses, vendor-landmine details, measured numbers) are in the agent
   memory files `/memories/repo/*.md` - read them before a risky change.

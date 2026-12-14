@@ -22,6 +22,12 @@ The build, flash and device test rules (which envs are serial only, what a test 
 - If the user forgot to disconnect their terminal or if the device becomes unresponsive, reset it via
   serial - that requires terminating the user's process. Don't use web uploads/OTA if serial programming
   is selected. Don't terminate uploads over serial that block, wait for them.
+- **`millis()` overflow test** (`src/test_millis_offset.cpp`): a build with
+  `-D KFC_TEST_MILLIS_OFFSET=0x7ffb6c20` starts `millis()` 5 minutes before 2^31 (the signed difference flips),
+  `0xfffb6c20` 5 minutes before the overflow; `-D KFC_TEST_MICROS_OFFSET=<value>` does the same for `micros()`.
+  `scripts/extra_script.py` adds the linker option (`-Wl,--wrap=millis`) and prints a yellow line. Add the define
+  to the env's `build_flags` for the test only. A timer change is verified on such a build: after the 5 minutes MQTT
+  still publishes, the WebUI updates and the timers of the change fire.
 - The WebUI **user name is the device name**; the default password is 12345678.
 - `scripts/tools/webui_test.py` checks pages, endpoints, forms and WebSockets in bulk - see
   [`.github/instructions/esp8266-test-env.instructions.md`](esp8266-test-env.instructions.md).

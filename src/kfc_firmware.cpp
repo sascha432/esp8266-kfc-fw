@@ -368,9 +368,12 @@ void setup()
                     resetDetector.setSafeMode(1);
 
                     static_assert(KFC_BOOT_MENU_TIMEOUT >= 3, "timeout should be at least 3 seconds");
-                    auto endTimeout = millis() + (KFC_BOOT_MENU_TIMEOUT * 1000UL);
+                    // the elapsed time works across the millis() overflow. endTimeout 0 = a key ended the menu
+                    uint32_t start = millis();
+                    uint32_t endTimeout = KFC_BOOT_MENU_TIMEOUT * 1000UL;
+                    bool noTimeout = false;
 
-                    while(millis() < endTimeout) {
+                    while(endTimeout && (noTimeout || millis() - start < endTimeout)) {
                         // the menu waits 15 seconds: the ESP32 task watchdog (loop task) fired during the wait,
                         // the reset showed the menu again and the device looped
                         #if ESP32
@@ -401,7 +404,7 @@ void setup()
                                     KFC_SAFE_MODE_SERIAL_PORT.println(F("RTC memory cleared"));
                                     break;
                                 case 't':
-                                    endTimeout = std::numeric_limits<decltype(endTimeout)>::max();
+                                    noTimeout = true;
                                     KFC_SAFE_MODE_SERIAL_PORT.println(F("Boot menu timeout disabled"));
                                     break;
                                 case 'f':

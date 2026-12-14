@@ -296,7 +296,8 @@ static void _handleScreenshot(AsyncWebServerRequest *request)
     }
     if (_busy) {
         // the response that holds the lock was never finished (client aborted) - recover
-        if (static_cast<int32_t>(millis() - _busySince) < static_cast<int32_t>(kBusyTimeout)) {
+        // unsigned elapsed time: a signed difference turned negative 24.8 days after the lock was taken and kept it
+        if (millis() - _busySince < kBusyTimeout) {
             request->send(503, F("text/plain"), F("a screenshot is already in progress"));
             return;
         }
